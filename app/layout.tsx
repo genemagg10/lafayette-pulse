@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { DM_Sans } from "next/font/google";
 import Script from "next/script";
+import "leaflet/dist/leaflet.css";
 import "./globals.css";
 import AppShell from "./components/AppShell";
 
@@ -10,13 +11,16 @@ const dmSans = DM_Sans({
   display: "swap",
 });
 
+const description =
+  "Civic dashboard for Lafayette, California — city projects, the public calendar, and who's who, from public records.";
+
 export const metadata: Metadata = {
+  metadataBase: new URL("https://lafayette-pulse.vercel.app"),
   title: {
     default: "Lafayette Pulse — Map, calendar & who's who",
     template: "%s — Lafayette Pulse",
   },
-  description:
-    "Civic pulse for Lafayette, California — map, calendar, and who's who from public records.",
+  description,
   keywords: [
     "Lafayette",
     "California",
@@ -26,6 +30,18 @@ export const metadata: Metadata = {
     "public records",
     "city projects",
   ],
+  openGraph: {
+    title: "Lafayette Pulse",
+    description,
+    siteName: "Lafayette Pulse",
+    locale: "en_US",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Lafayette Pulse",
+    description,
+  },
 };
 
 export default function RootLayout({
@@ -35,14 +51,6 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" className={dmSans.variable}>
-      <head>
-        <link
-          rel="stylesheet"
-          href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-          integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
-          crossOrigin=""
-        />
-      </head>
       <body className="bg-canvas text-ink font-body antialiased">
         <AppShell>{children}</AppShell>
         <Script

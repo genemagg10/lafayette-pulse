@@ -17,12 +17,14 @@ import {
   sliceConnectedByFootprint,
   type GraphRangeStop,
 } from "@/lib/graph-range";
+import TenureMarks from "./TenureMarks";
 import {
   DetailLink,
   DetailSection,
   IdentityHeader,
   StickyDetailChrome,
 } from "./WhoDetailChrome";
+import type { TenureStatus } from "@/lib/tenure";
 import NetworkListDoor from "./NetworkListDoor";
 import NetworkPreviewCard from "./NetworkPreviewCard";
 import {
@@ -42,6 +44,8 @@ import {
 
 const CivicGraph = dynamic(() => import("./graph/CivicGraph"), { ssr: false });
 
+const DIRECTORY_PAGE = 50;
+
 const ORG_TYPES = Object.keys(ORG_TYPE_LABELS) as OrgType[];
 type OrgTab = "directory" | "co-stance";
 
@@ -49,7 +53,9 @@ interface OrgMember {
   id: string;
   role: string | null;
   is_primary: boolean;
+  tenure?: TenureStatus;
   is_current: boolean;
+  appointed?: boolean;
   person: { id: string; full_name: string; photo_url: string | null; bio: string | null } | null;
 }
 
@@ -61,6 +67,7 @@ interface OrgDetail extends Organization {
     seat_type: string;
     holders: {
       id: string;
+      tenure?: TenureStatus;
       is_current: boolean;
       person: { id: string; full_name: string } | null;
     }[];
@@ -88,6 +95,8 @@ export default function OrganizationExplorer({
   const [items, setItems] = useState<Organization[]>([]);
   const [total, setTotal] = useState<number | null>(count);
   const [listLoading, setListLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [page, setPage] = useState(0);
   const [listError, setListError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(selectedOrgId ?? null);
   const [detail, setDetail] = useState<OrgDetail | null>(null);
@@ -119,19 +128,25 @@ export default function OrganizationExplorer({
   }, [query]);
 
   useEffect(() => {
+    setPage(0);
+  }, [debounced, orgType]);
+
+  useEffect(() => {
     const timer = setTimeout(() => setDebouncedShared(minShared), 150);
     return () => clearTimeout(timer);
   }, [minShared]);
 
   useEffect(() => {
+    let cancelled = false;
+    const offset = page * DIRECTORY_PAGE;
     const params = new URLSearchParams({
-      limit: "50",
-      offset: "0",
+      limit: String(DIRECTORY_PAGE),
+      offset: String(offset),
       sort: "footprint",
     });
     if (debounced) params.set("q", debounced);
     if (orgType) params.set("org_type", orgType);
-    setListLoading(true);
+    if (offset === 0) setListLoading(true);
     setListError(null);
     fetch(`/api/organizations?${params.toString()}`)
       .then(async (res) => {
@@ -140,14 +155,21 @@ export default function OrganizationExplorer({
         return data;
       })
       .then((data) => {
+        if (cancelled) return;
         const nextItems: Organization[] = Array.isArray(data)
           ? data
           : Array.isArray(data?.items)
             ? data.items
             : [];
-        setItems(nextItems);
+        setItems((prev) => {
+          if (offset === 0) return nextItems;
+          const seen = new Set(prev.map((org) => org.id));
+          return [...prev, ...nextItems.filter((org) => !seen.has(org.id))];
+        });
         setTotal(typeof data?.total === "number" ? data.total : nextItems.length);
         setListLoading(false);
+        setLoadingMore(false);
+        if (offset !== 0) return;
         const fromParent = selectedOrgIdRef.current;
         const current = selectedIdRef.current;
         const keep =
@@ -160,11 +182,16 @@ export default function OrganizationExplorer({
         if (!keep && fromParent) onSelectOrg?.(null);
       })
       .catch((err) => {
-        setListError(err.message);
-        setItems([]);
+        if (cancelled) return;
+        setListError(err instanceof Error ? err.message : "Could not load organizations");
+        if (offset === 0) setItems([]);
         setListLoading(false);
+        setLoadingMore(false);
       });
-  }, [debounced, orgType]);
+    return () => {
+      cancelled = true;
+    };
+  }, [debounced, orgType, page]);
 
   useEffect(() => {
     const params = new URLSearchParams({
@@ -338,7 +365,15 @@ export default function OrganizationExplorer({
     );
   }
 
-  const currentMembers = (detail?.members ?? []).filter((row) => row.is_current && row.person);
+  const currentOnlyCount = (detail?.members ?? []).filter(
+    (row) =>
+      row.person && (row.tenure ? row.tenure === "current" : row.is_current)
+  ).length;
+  const currentMembers = (detail?.members ?? []).filter((row) => {
+    if (!row.person) return false;
+    if (row.tenure) return row.tenure !== "past";
+    return row.is_current;
+  });
   const currentSeats = detail?.seats ?? [];
   const listedOrg = items.find((org) => org.id === selectedId);
 
@@ -409,6 +444,7 @@ export default function OrganizationExplorer({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search organizations…"
+          aria-label="Search organizations"
           className="w-full px-3 py-2 rounded-md border border-line-strong bg-surface font-body text-sm text-ink placeholder:text-forest-400 focus:outline-none focus:ring-2 focus:ring-forest-500/30 focus:border-forest-500"
         />
         <p className="text-[11px] font-body text-ink-muted">
@@ -458,7 +494,7 @@ export default function OrganizationExplorer({
             <div key={i} className="h-14 bg-surface-muted rounded-md" />
           ))}
         </div>
-      ) : listError ? (
+      ) : listError && items.length === 0 ? (
         <p className="text-sm font-body text-ink-muted">{listError}</p>
       ) : items.length === 0 ? (
         <p className="text-sm font-body text-ink-muted">
@@ -506,6 +542,24 @@ export default function OrganizationExplorer({
           })}
         </ul>
       )}
+      {listError && items.length > 0 ? (
+        <p className="text-sm font-body text-ink-muted">{listError}</p>
+      ) : null}
+      {total != null && items.length > 0 && items.length < total ? (
+        <button
+          type="button"
+          onClick={() => {
+            setLoadingMore(true);
+            setPage((current) => current + 1);
+          }}
+          disabled={loadingMore}
+          className="text-sm font-body text-accent underline hover:text-ink disabled:opacity-60"
+        >
+          {loadingMore
+            ? "Loading…"
+            : `Show more · ${items.length} of ${total}`}
+        </button>
+      ) : null}
     </div>
   );
 
@@ -519,7 +573,7 @@ export default function OrganizationExplorer({
               subtitle={
                 [
                   ORG_TYPE_LABELS[detail.org_type as OrgType] || detail.org_type,
-                  `${detail.current_member_count ?? currentMembers.length} current members`,
+                  `${detail.current_member_count ?? currentOnlyCount} current members`,
                 ].join(" · ")
               }
               footprint={
@@ -527,7 +581,7 @@ export default function OrganizationExplorer({
                   detail.footprint_score ??
                   detail.current_member_count ??
                   detail.member_count ??
-                  currentMembers.length) || null
+                  currentOnlyCount) || null
               }
               website={detail.website}
               showAvatar={false}
@@ -557,16 +611,26 @@ export default function OrganizationExplorer({
             items={currentSeats}
             getKey={(seat) => seat.id}
             renderItem={(seat) => {
-              const holder = seat.holders.find((row) => row.is_current && row.person);
+              const currentHolder = seat.holders.find(
+                (row) =>
+                  row.person &&
+                  (row.tenure ? row.tenure === "current" : row.is_current)
+              );
+              const upcomingHolder = seat.holders.find(
+                (row) => row.person && row.tenure === "upcoming"
+              );
+              const holder = currentHolder ?? upcomingHolder;
               return (
                 <>
                   {seat.title}
+                  <TenureMarks appointed={seat.seat_type === "appointed"} />
                   {holder?.person ? (
                     <>
                       {" · "}
                       <DetailLink onClick={() => onSelectPerson?.(holder.person!.id)}>
                         {holder.person.full_name}
                       </DetailLink>
+                      {holder.tenure === "upcoming" ? " (upcoming)" : ""}
                     </>
                   ) : null}
                 </>
@@ -604,6 +668,11 @@ export default function OrganizationExplorer({
                   {row.person?.full_name ?? "Member"}
                 </DetailLink>
                 {row.role ? ` · ${row.role}` : ""}
+                <TenureMarks
+                  appointed={row.appointed}
+                  tenure={row.tenure}
+                  isCurrent={row.is_current}
+                />
               </>
             )}
           />

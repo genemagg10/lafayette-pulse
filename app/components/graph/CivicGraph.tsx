@@ -634,7 +634,11 @@ export default function CivicGraph({
       // In mixed ego views, shared-board ties are shown structurally (peers
       // cluster under the board they share). People-only overviews draw them.
       if (edge.kind === "shared_board" && mixedActors) continue;
-      const current = isCurrentTenure(edge.end_date);
+      const current = isCurrentTenure(
+        edge.end_date,
+        new Date(),
+        edge.start_date
+      );
       const seated = edge.kind === "seat_holder" || Boolean(edge.is_primary);
       const isAffinity = edge.shared != null || edge.jaccard != null;
       const isStance = Boolean(

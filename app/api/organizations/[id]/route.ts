@@ -1,7 +1,9 @@
 import { NextRequest } from "next/server";
 import { jsonNoStore } from "@/lib/safe-list";
 import { tryGetSupabase } from "@/lib/supabase";
-import { isCurrentTenure, isUuid } from "@/lib/civic-graph";
+import { membershipIsAppointed, seatIsAppointed } from "@/lib/appointment";
+import { isUuid } from "@/lib/civic-graph";
+import { tenureRank, tenureStatus } from "@/lib/tenure";
 import {
   loadGraphSnapshot,
   type OrganizationRow,
@@ -34,17 +36,24 @@ export async function GET(
     const people = new Map(snapshot.people.map((person) => [person.id, person]));
     const orgSeats = snapshot.seats.filter((seat) => seat.organization_id === id);
 
+    const orgHasAppointedSeat = snapshot.seats.some(
+      (seat) => seat.organization_id === id && seatIsAppointed(seat.seat_type)
+    );
+
     const members = snapshot.memberships
       .filter((row) => row.organization_id === id)
       .map((row) => {
         const person = people.get(row.person_id);
+        const tenure = tenureStatus(row.start_date, row.end_date);
         return {
           id: row.id,
           role: row.role,
           is_primary: row.is_primary,
           start_date: row.start_date,
           end_date: row.end_date,
-          is_current: isCurrentTenure(row.end_date),
+          tenure,
+          is_current: tenure === "current",
+          appointed: membershipIsAppointed(row.role, orgHasAppointedSeat),
           person: person
             ? {
                 id: person.id,
@@ -56,7 +65,8 @@ export async function GET(
         };
       })
       .sort((a, b) => {
-        if (a.is_current !== b.is_current) return a.is_current ? -1 : 1;
+        const rank = tenureRank(a.tenure) - tenureRank(b.tenure);
+        if (rank !== 0) return rank;
         const nameA = a.person?.full_name ?? "";
         const nameB = b.person?.full_name ?? "";
         return nameA.localeCompare(nameB);
@@ -67,11 +77,13 @@ export async function GET(
         .filter((row) => row.seat_id === seat.id)
         .map((row) => {
           const person = people.get(row.person_id);
+          const tenure = tenureStatus(row.start_date, row.end_date);
           return {
             id: row.id,
             start_date: row.start_date,
             end_date: row.end_date,
-            is_current: isCurrentTenure(row.end_date),
+            tenure,
+            is_current: tenure === "current",
             person: person
               ? { id: person.id, full_name: person.full_name, photo_url: person.photo_url }
               : null,

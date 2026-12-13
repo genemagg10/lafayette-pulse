@@ -81,6 +81,7 @@ export default function AgendaCalendar({
   });
   const [items, setItems] = useState<CalendarItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [internalDay, setInternalDay] = useState<string | null>(null);
   const selectedDay = selectedDayProp !== undefined ? selectedDayProp : internalDay;
 
@@ -110,12 +111,18 @@ export default function AgendaCalendar({
         ? Array.from(activeCategories).join(",")
         : undefined;
 
-    fetchCalendarItems({ since, until, category, limit: 100 })
+    fetchCalendarItems({ since, until, category })
       .then((data) => {
-        if (!cancelled) setItems(data);
+        if (!cancelled) {
+          setItems(data);
+          setLoadError(false);
+        }
       })
       .catch(() => {
-        if (!cancelled) setItems([]);
+        if (!cancelled) {
+          setItems([]);
+          setLoadError(true);
+        }
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -214,6 +221,11 @@ export default function AgendaCalendar({
 
   return (
     <div className={`min-h-0 flex flex-col ${compact ? "" : "flex-1 h-full"}`}>
+      {loadError ? (
+        <p className="flex-shrink-0 px-4 py-2 text-xs font-body text-ink-muted border-b border-line bg-surface">
+          Calendar events are temporarily unavailable.
+        </p>
+      ) : null}
       <div className="flex-shrink-0 flex items-center gap-3 px-4 h-12 border-b border-line bg-surface">
         <div className="flex items-center gap-1 min-w-0 flex-1">
           <button

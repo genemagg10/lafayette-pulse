@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { CandidacyStatus } from "@/lib/types";
-import { isCurrentTenure } from "@/lib/civic-graph";
+import { membershipIsAppointed, seatIsAppointed } from "@/lib/appointment";
+import { tenureRank, tenureStatus, type TenureStatus } from "@/lib/tenure";
 import {
   loadGraphSnapshot,
   type GraphSnapshot,
@@ -30,6 +31,8 @@ export interface CandidateAffinity {
   organization_name: string;
   role: string | null;
   is_current: boolean;
+  tenure: TenureStatus;
+  appointed: boolean;
 }
 
 export interface CandidatePosition {
@@ -100,19 +103,31 @@ function affinitiesFor(
   personId: string
 ): CandidateAffinity[] {
   const orgs = new Map(snapshot.organizations.map((org) => [org.id, org]));
+  const appointedOrgs = new Set(
+    snapshot.seats
+      .filter((seat) => seatIsAppointed(seat.seat_type) && seat.organization_id)
+      .map((seat) => seat.organization_id as string)
+  );
   return snapshot.memberships
     .filter((row) => row.person_id === personId)
     .map((row) => {
       const org = orgs.get(row.organization_id);
+      const tenure = tenureStatus(row.start_date, row.end_date);
       return {
         organization_id: row.organization_id,
         organization_name: org?.name ?? "Organization",
         role: row.role,
-        is_current: isCurrentTenure(row.end_date),
+        tenure,
+        is_current: tenure === "current",
+        appointed: membershipIsAppointed(
+          row.role,
+          appointedOrgs.has(row.organization_id)
+        ),
       };
     })
     .sort((a, b) => {
-      if (a.is_current !== b.is_current) return a.is_current ? -1 : 1;
+      const rank = tenureRank(a.tenure) - tenureRank(b.tenure);
+      if (rank !== 0) return rank;
       return a.organization_name.localeCompare(b.organization_name);
     });
 }

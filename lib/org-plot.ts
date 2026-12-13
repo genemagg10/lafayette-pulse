@@ -97,10 +97,15 @@ export interface OrgPlotSnapshot {
   memberships: {
     person_id: string;
     organization_id: string;
+    start_date?: string | null;
     end_date: string | null;
   }[];
   seats: { id: string; organization_id: string | null }[];
-  seatHolders: { seat_id: string; end_date: string | null }[];
+  seatHolders: {
+    seat_id: string;
+    start_date?: string | null;
+    end_date: string | null;
+  }[];
 }
 
 export interface PixelPoint {
@@ -151,7 +156,11 @@ export function membersByOrgFromSnapshot(
 ): Map<string, Set<string>> {
   const membersByOrg = new Map<string, Set<string>>();
   for (const membership of snapshot.memberships) {
-    if (currentOnly && !isCurrentTenure(membership.end_date)) continue;
+    if (
+      currentOnly &&
+      !isCurrentTenure(membership.end_date, new Date(), membership.start_date)
+    )
+      continue;
     const set = membersByOrg.get(membership.organization_id) ?? new Set();
     set.add(membership.person_id);
     membersByOrg.set(membership.organization_id, set);
@@ -171,12 +180,20 @@ export function plotFootprintScores(
     scores.set(orgId, row);
   };
   for (const membership of snapshot.memberships) {
-    if (currentOnly && !isCurrentTenure(membership.end_date)) continue;
+    if (
+      currentOnly &&
+      !isCurrentTenure(membership.end_date, new Date(), membership.start_date)
+    )
+      continue;
     bump(membership.organization_id, "members");
   }
   const seatsById = new Map(snapshot.seats.map((seat) => [seat.id, seat]));
   for (const holder of snapshot.seatHolders) {
-    if (currentOnly && !isCurrentTenure(holder.end_date)) continue;
+    if (
+      currentOnly &&
+      !isCurrentTenure(holder.end_date, new Date(), holder.start_date)
+    )
+      continue;
     const orgId = seatsById.get(holder.seat_id)?.organization_id;
     if (orgId) bump(orgId, "seats");
   }
@@ -194,7 +211,11 @@ export function plotMemberCounts(
 ): Map<string, number> {
   const counts = new Map<string, Set<string>>();
   for (const membership of snapshot.memberships) {
-    if (currentOnly && !isCurrentTenure(membership.end_date)) continue;
+    if (
+      currentOnly &&
+      !isCurrentTenure(membership.end_date, new Date(), membership.start_date)
+    )
+      continue;
     const set = counts.get(membership.organization_id) ?? new Set();
     set.add(membership.person_id);
     counts.set(membership.organization_id, set);

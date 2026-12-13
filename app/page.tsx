@@ -14,6 +14,7 @@ import {
   type CalendarItem,
 } from "@/lib/calendar-items";
 import CancelledBadge from "./components/CancelledBadge";
+import RidgeSpark from "./components/RidgeSpark";
 
 function countLabel(n: number | null | undefined, unavailable?: boolean): string {
   if (unavailable) return "—";
@@ -80,6 +81,7 @@ export default function Home() {
               height={108}
               className="pulse-home-ridge__sil"
             />
+            <RidgeSpark />
           </div>
         </div>
         <div className="pulse-home-ridge__wash" aria-hidden="true" />
@@ -197,9 +199,9 @@ function CountCell({
   }[mark];
 
   return (
-    <Link href={href} className="px-3 sm:px-5 py-3.5 hover:bg-surface/60">
+    <Link href={href} className="min-w-0 px-2 sm:px-5 py-3.5 hover:bg-surface/60">
       <span className={`block w-8 h-[3px] mb-2 ${markClass}`} aria-hidden="true" />
-      <p className="text-[10px] sm:text-[11px] font-body font-semibold uppercase tracking-wider text-ink">
+      <p className="text-[10px] sm:text-[11px] font-body font-semibold uppercase tracking-wide sm:tracking-wider text-ink leading-tight">
         {label}
       </p>
       <p className="font-heading text-2xl sm:text-3xl font-bold text-ink mt-1 tabular-nums">

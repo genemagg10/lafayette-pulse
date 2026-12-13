@@ -1,4 +1,11 @@
+import type { Metadata } from "next";
 import ChatWidget from "../components/ChatWidget";
+
+export const metadata: Metadata = {
+  title: "Ask",
+  description:
+    "Ask about Lafayette city projects and meetings using public records.",
+};
 
 export default function AskPage() {
   return (

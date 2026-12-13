@@ -1,15 +1,4 @@
-/** Mirrors `formatTenureRange` so node tests can import this file without path aliases. */
-function formatTenureRange(
-  startDate?: string | null,
-  endDate?: string | null
-): string {
-  const from = startDate ? startDate.slice(0, 10) : null;
-  const to = endDate ? endDate.slice(0, 10) : null;
-  if (!from && !to) return "Current";
-  if (!from) return `until ${to}`;
-  if (!to) return `${from} – present`;
-  return `${from} – ${to}`;
-}
+import { formatTenureRange } from "./tenure.ts";
 
 export type WhyLinkedKind =
   | "membership"

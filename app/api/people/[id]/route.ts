@@ -9,7 +9,8 @@ import {
   type PersonRow,
   type SeatHolderRow,
 } from "@/lib/civic-graph-data";
-import { isCurrentTenure } from "@/lib/civic-graph";
+import { membershipIsAppointed, seatIsAppointed } from "@/lib/appointment";
+import { tenureStatus } from "@/lib/tenure";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -38,17 +39,29 @@ export async function GET(
     const orgs = new Map(snapshot.organizations.map((org) => [org.id, org]));
     const seats = new Map(snapshot.seats.map((seat) => [seat.id, seat]));
 
+    const appointedOrgs = new Set(
+      snapshot.seats
+        .filter((seat) => seatIsAppointed(seat.seat_type) && seat.organization_id)
+        .map((seat) => seat.organization_id as string)
+    );
+
     const memberships = snapshot.memberships
       .filter((row: MembershipRow) => row.person_id === id)
       .map((row) => {
         const org = orgs.get(row.organization_id);
+        const tenure = tenureStatus(row.start_date, row.end_date);
         return {
           id: row.id,
           role: row.role,
           is_primary: row.is_primary,
           start_date: row.start_date,
           end_date: row.end_date,
-          is_current: isCurrentTenure(row.end_date),
+          tenure,
+          is_current: tenure === "current",
+          appointed: membershipIsAppointed(
+            row.role,
+            appointedOrgs.has(row.organization_id)
+          ),
           organization: org
             ? {
                 id: org.id,
@@ -65,11 +78,14 @@ export async function GET(
       .map((row) => {
         const seat = seats.get(row.seat_id);
         const org = seat?.organization_id ? orgs.get(seat.organization_id) : null;
+        const tenure = tenureStatus(row.start_date, row.end_date);
         return {
           id: row.id,
           start_date: row.start_date,
           end_date: row.end_date,
-          is_current: isCurrentTenure(row.end_date),
+          tenure,
+          is_current: tenure === "current",
+          appointed: seatIsAppointed(seat?.seat_type),
           seat: seat
             ? {
                 id: seat.id,

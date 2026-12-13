@@ -39,6 +39,7 @@ export default function AgendaFeed({
 }: AgendaFeedProps) {
   const [items, setItems] = useState<CalendarItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [view, setView] = useState<"month" | "archive">("month");
   const today = todayKeyPacific();
   const month = useMemo(() => {
@@ -80,13 +81,18 @@ export default function AgendaFeed({
       until,
       upcoming,
       category,
-      limit: 100,
     })
       .then((data) => {
-        if (!cancelled) setItems(data);
+        if (!cancelled) {
+          setItems(data);
+          setLoadError(false);
+        }
       })
       .catch(() => {
-        if (!cancelled) setItems([]);
+        if (!cancelled) {
+          setItems([]);
+          setLoadError(true);
+        }
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -143,6 +149,7 @@ export default function AgendaFeed({
             <button
               type="button"
               onClick={() => setView("month")}
+              aria-pressed={view === "month"}
               className={`px-3 py-1.5 text-xs font-body font-medium transition-colors ${
                 view === "month"
                   ? "bg-forest text-surface"
@@ -154,6 +161,7 @@ export default function AgendaFeed({
             <button
               type="button"
               onClick={() => setView("archive")}
+              aria-pressed={view === "archive"}
               className={`px-3 py-1.5 text-xs font-body font-medium transition-colors ${
                 view === "archive"
                   ? "bg-forest text-surface"
@@ -166,7 +174,11 @@ export default function AgendaFeed({
         ) : null}
       </div>
 
-      {items.length === 0 ? (
+      {loadError ? (
+        <p className="py-8 text-sm font-body text-ink-muted">
+          The calendar is temporarily unavailable.
+        </p>
+      ) : items.length === 0 ? (
         <div className="py-8 text-forest-400 font-body text-sm">
           {filterDay
             ? "No events on this day."

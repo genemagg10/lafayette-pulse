@@ -173,6 +173,7 @@ export interface CalendarQuery {
 
 async function fetchJson(url: string): Promise<unknown> {
   const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json().catch(() => []);
 }
 
@@ -180,8 +181,8 @@ export async function fetchCalendarItems(
   query: CalendarQuery
 ): Promise<CalendarItem[]> {
   const params = new URLSearchParams();
-  const pageLimit = query.limit ?? 100;
-  params.set("limit", String(pageLimit));
+  const pageLimit = query.limit;
+  if (pageLimit != null) params.set("limit", String(pageLimit));
   if (query.upcoming) params.set("upcoming", "true");
   if (query.category) params.set("category", query.category);
 
@@ -193,13 +194,19 @@ export async function fetchCalendarItems(
   if (query.since) agendaParams.set("since", query.since);
   if (query.until) agendaParams.set("until", query.until);
 
-  const [eventData, agendaData] = await Promise.all([
+  const [eventResult, agendaResult] = await Promise.allSettled([
     fetchJson(`/api/events?${eventParams}`),
     fetchJson(`/api/agenda-items?${agendaParams}`),
   ]);
+  if (eventResult.status === "rejected" && agendaResult.status === "rejected") {
+    const reason = eventResult.reason;
+    throw reason instanceof Error ? reason : new Error("Calendar unavailable");
+  }
 
-  const events = asList<CivicEvent>(eventData);
-  const agenda = asList<AgendaItem>(agendaData);
+  const events =
+    eventResult.status === "fulfilled" ? asList<CivicEvent>(eventResult.value) : [];
+  const agenda =
+    agendaResult.status === "fulfilled" ? asList<AgendaItem>(agendaResult.value) : [];
   const ascending = Boolean(query.upcoming) || !query.until;
 
   const applyCategory = (items: CalendarItem[]): CalendarItem[] => {
@@ -209,6 +216,9 @@ export async function fetchCalendarItems(
     return items.filter((item) => item.category != null && cats.includes(item.category));
   };
 
+  const cap = (items: CalendarItem[]): CalendarItem[] =>
+    pageLimit != null ? items.slice(0, pageLimit) : items;
+
   if (query.preferEvents) {
     const eventItems = applyCategory(
       mergeCalendarItems([], events, {
@@ -217,21 +227,25 @@ export async function fetchCalendarItems(
         ascending,
       })
     );
-    if (eventItems.length > 0) return eventItems.slice(0, pageLimit);
-    return applyCategory(
-      mergeCalendarItems(agenda, [], {
+    if (eventItems.length > 0) return cap(eventItems);
+    return cap(
+      applyCategory(
+        mergeCalendarItems(agenda, [], {
+          since: query.since,
+          until: query.until,
+          ascending,
+        })
+      )
+    );
+  }
+
+  return cap(
+    applyCategory(
+      mergeCalendarItems(agenda, events, {
         since: query.since,
         until: query.until,
         ascending,
       })
-    ).slice(0, pageLimit);
-  }
-
-  return applyCategory(
-    mergeCalendarItems(agenda, events, {
-      since: query.since,
-      until: query.until,
-      ascending,
-    })
-  ).slice(0, pageLimit);
+    )
+  );
 }

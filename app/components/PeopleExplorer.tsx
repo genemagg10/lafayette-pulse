@@ -10,6 +10,8 @@ import type {
 } from "@/lib/civic-graph";
 import GraphLegend from "./graph/GraphLegend";
 import PersonAvatar from "./PersonAvatar";
+import TenureMarks from "./TenureMarks";
+import type { TenureStatus } from "@/lib/tenure";
 import OnTheRecord, { type OnTheRecordItem } from "./OnTheRecord";
 import FocusPanes, { type MobileStep } from "./FocusPanes";
 import FootprintChip from "./FootprintChip";
@@ -52,6 +54,22 @@ import {
 
 const CivicGraph = dynamic(() => import("./graph/CivicGraph"), { ssr: false });
 
+const DIRECTORY_PAGE = 50;
+
+function formatRoles(
+  roles:
+    | { org_name: string; role: string | null; appointed?: boolean }[]
+    | undefined
+): string | null {
+  if (!roles || roles.length === 0) return null;
+  return roles
+    .map((role) => {
+      const base = role.role ? `${role.role}, ${role.org_name}` : role.org_name;
+      return role.appointed ? `${base} · Appointed` : base;
+    })
+    .join(" · ");
+}
+
 interface PersonDetail extends Person {
   memberships?: {
     id: string;
@@ -59,14 +77,18 @@ interface PersonDetail extends Person {
     is_primary: boolean;
     start_date: string | null;
     end_date: string | null;
+    tenure?: TenureStatus;
     is_current: boolean;
+    appointed?: boolean;
     organization: { id: string; name: string; slug: string; org_type: string } | null;
   }[];
   seats?: {
     id: string;
     start_date: string | null;
     end_date: string | null;
+    tenure?: TenureStatus;
     is_current: boolean;
+    appointed?: boolean;
     seat: { id: string; title: string; seat_type: string; district: string | null } | null;
     organization: { id: string; name: string; slug: string; org_type: string } | null;
   }[];
@@ -94,6 +116,8 @@ export default function PeopleExplorer({
   const [items, setItems] = useState<Person[]>([]);
   const [total, setTotal] = useState<number | null>(count);
   const [listLoading, setListLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [page, setPage] = useState(0);
   const [listError, setListError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(selectedPersonId ?? null);
   const [detail, setDetail] = useState<PersonDetail | null>(null);
@@ -122,6 +146,10 @@ export default function PeopleExplorer({
     const timer = setTimeout(() => setDebounced(query.trim()), 250);
     return () => clearTimeout(timer);
   }, [query]);
+
+  useEffect(() => {
+    setPage(0);
+  }, [debounced, hasSeat]);
 
   useEffect(() => {
     if (selectedPersonId) setSelectedId(selectedPersonId);
@@ -162,14 +190,16 @@ export default function PeopleExplorer({
   };
 
   useEffect(() => {
+    let cancelled = false;
+    const offset = page * DIRECTORY_PAGE;
     const params = new URLSearchParams({
-      limit: "50",
-      offset: "0",
+      limit: String(DIRECTORY_PAGE),
+      offset: String(offset),
       sort: "footprint",
     });
     if (debounced) params.set("q", debounced);
     if (hasSeat === "seated") params.set("has_seat", "true");
-    setListLoading(true);
+    if (offset === 0) setListLoading(true);
     setListError(null);
     fetch(`/api/people?${params.toString()}`)
       .then(async (res) => {
@@ -180,14 +210,21 @@ export default function PeopleExplorer({
         return data;
       })
       .then((data) => {
+        if (cancelled) return;
         const nextItems: Person[] = Array.isArray(data)
           ? data
           : Array.isArray(data?.items)
             ? data.items
             : [];
-        setItems(nextItems);
+        setItems((prev) => {
+          if (offset === 0) return nextItems;
+          const seen = new Set(prev.map((person) => person.id));
+          return [...prev, ...nextItems.filter((person) => !seen.has(person.id))];
+        });
         setTotal(typeof data?.total === "number" ? data.total : nextItems.length);
         setListLoading(false);
+        setLoadingMore(false);
+        if (offset !== 0) return;
         const fromParent = selectedPersonIdRef.current;
         const current = selectedIdRef.current;
         const keep =
@@ -200,11 +237,16 @@ export default function PeopleExplorer({
         if (!keep && fromParent) onSelectPerson?.(null);
       })
       .catch((err) => {
-        setListError(err.message);
-        setItems([]);
+        if (cancelled) return;
+        setListError(err instanceof Error ? err.message : "Could not load people");
+        if (offset === 0) setItems([]);
         setListLoading(false);
+        setLoadingMore(false);
       });
-  }, [debounced, hasSeat]);
+    return () => {
+      cancelled = true;
+    };
+  }, [debounced, hasSeat, page]);
 
   useEffect(() => {
     if (!selectedId) {
@@ -387,6 +429,7 @@ export default function PeopleExplorer({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search people…"
+          aria-label="Search people"
           className="w-full px-3 py-2 rounded-md border border-line-strong bg-surface font-body text-sm text-ink placeholder:text-forest-400 focus:outline-none focus:ring-2 focus:ring-forest-500/30 focus:border-forest-500"
         />
         <label className="inline-flex items-center gap-2 text-xs font-body text-forest-600">
@@ -417,7 +460,7 @@ export default function PeopleExplorer({
             <div key={i} className="h-12 bg-surface-muted rounded-md" />
           ))}
         </div>
-      ) : listError ? (
+      ) : listError && items.length === 0 ? (
         <p className="text-sm font-body text-ink-muted">{listError}</p>
       ) : empty ? (
         <p className="text-sm font-body text-ink-muted">
@@ -448,15 +491,7 @@ export default function PeopleExplorer({
                       {person.full_name}
                     </div>
                     <div className="text-[11px] font-body text-ink-muted mt-0.5 truncate">
-                      {person.current_roles && person.current_roles.length > 0
-                        ? person.current_roles
-                            .map((role) =>
-                              role.role
-                                ? `${role.role}, ${role.org_name}`
-                                : role.org_name
-                            )
-                            .join(" · ")
-                        : "No current boards"}
+                      {formatRoles(person.current_roles) ?? "No current boards"}
                     </div>
                   </div>
                   <FootprintChip
@@ -471,17 +506,28 @@ export default function PeopleExplorer({
           })}
         </ul>
       )}
+      {listError && items.length > 0 ? (
+        <p className="text-sm font-body text-ink-muted">{listError}</p>
+      ) : null}
+      {total != null && items.length > 0 && items.length < total ? (
+        <button
+          type="button"
+          onClick={() => {
+            setLoadingMore(true);
+            setPage((current) => current + 1);
+          }}
+          disabled={loadingMore}
+          className="text-sm font-body text-accent underline hover:text-ink disabled:opacity-60"
+        >
+          {loadingMore
+            ? "Loading…"
+            : `Show more · ${items.length} of ${total}`}
+        </button>
+      ) : null}
     </div>
   );
 
-  const roleLine =
-    selected?.current_roles && selected.current_roles.length > 0
-      ? selected.current_roles
-          .map((role) =>
-            role.role ? `${role.role}, ${role.org_name}` : role.org_name
-          )
-          .join(" · ")
-      : null;
+  const roleLine = formatRoles(selected?.current_roles);
 
   const personDetail =
     detailLoading && !detail ? (
@@ -534,7 +580,11 @@ export default function PeopleExplorer({
                     </DetailLink>
                   </>
                 ) : null}
-                {row.is_current ? "" : " (past)"}
+                <TenureMarks
+                  appointed={row.appointed || row.seat?.seat_type === "appointed"}
+                  tenure={row.tenure}
+                  isCurrent={row.is_current}
+                />
               </>
             )}
           />
@@ -554,7 +604,11 @@ export default function PeopleExplorer({
                   {row.organization?.name ?? "Organization"}
                 </DetailLink>
                 {row.role ? ` · ${row.role}` : ""}
-                {row.is_current ? "" : " (past)"}
+                <TenureMarks
+                  appointed={row.appointed}
+                  tenure={row.tenure}
+                  isCurrent={row.is_current}
+                />
               </>
             )}
           />

@@ -38,12 +38,18 @@ export async function GET(request: NextRequest) {
     if (hasSeat !== null) {
       const { data, error } = await supabase
         .from("seat_holders")
-        .select("person_id, end_date");
+        .select("person_id, start_date, end_date");
       if (error) return jsonNoStore({ error: error.message }, 500);
       seatedIds = Array.from(
         new Set(
           (data ?? [])
-            .filter((row) => isCurrentTenure(row.end_date as string | null))
+            .filter((row) =>
+              isCurrentTenure(
+                row.end_date as string | null,
+                new Date(),
+                row.start_date as string | null
+              )
+            )
             .map((row) => row.person_id as string)
         )
       );

@@ -37,6 +37,12 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         isPulseHome ? "pulse-shell-home" : ""
       }`}
     >
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:bg-surface focus:px-3 focus:py-2 focus:text-sm focus:text-ink focus:border focus:border-line"
+      >
+        Skip to content
+      </a>
       {!isPulseHome && (
       <header className="hidden md:flex sticky top-0 z-40 h-chrome items-center bg-surface border-b border-line">
         <div className="w-full px-4 flex items-center gap-6">
@@ -52,9 +58,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             ))}
           </nav>
           <div className="ml-auto flex items-center gap-2 relative">
-            <MoreButton open={moreOpen} onToggle={() => setMoreOpen((v) => !v)} />
+            <MoreButton
+              open={moreOpen}
+              menuId="more-menu-desktop"
+              onToggle={() => setMoreOpen((v) => !v)}
+            />
             {moreOpen && (
               <MorePanel
+                id="more-menu-desktop"
                 className="absolute right-0 top-[calc(100%+8px)]"
                 onNavigate={() => setMoreOpen(false)}
               />
@@ -79,7 +90,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       )}
 
       <div
-        className={`flex-1 min-h-0 ${
+        id="main"
+        tabIndex={-1}
+        className={`flex-1 min-h-0 outline-none ${
           isPulseHome ? "" : focus ? "overflow-hidden" : "pb-chrome md:pb-0"
         }`}
       >
@@ -136,6 +149,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               type="button"
               onClick={() => setMoreOpen((v) => !v)}
               aria-expanded={moreOpen}
+              aria-haspopup="menu"
+              aria-controls="more-menu-mobile"
               className={`flex-1 flex flex-col items-center justify-center text-[11px] font-body ${
                 pathname === "/projects" ||
                 pathname === "/more" ||
@@ -148,6 +163,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             </button>
             {moreOpen && (
               <MorePanel
+                id="more-menu-mobile"
                 className="absolute bottom-[calc(100%+8px)] right-2"
                 onNavigate={() => setMoreOpen(false)}
               />
@@ -205,9 +221,11 @@ function NavLink({
 
 function MoreButton({
   open,
+  menuId,
   onToggle,
 }: {
   open: boolean;
+  menuId: string;
   onToggle: () => void;
 }) {
   return (
@@ -215,6 +233,8 @@ function MoreButton({
       type="button"
       onClick={onToggle}
       aria-expanded={open}
+      aria-haspopup="menu"
+      aria-controls={menuId}
       className={`px-3 py-1.5 text-sm font-body border transition-colors ${
         open
           ? "bg-canvas text-ink border-line"
@@ -227,14 +247,18 @@ function MoreButton({
 }
 
 function MorePanel({
+  id,
   onNavigate,
   className = "",
 }: {
+  id: string;
   onNavigate: () => void;
   className?: string;
 }) {
   return (
     <div
+      id={id}
+      role="menu"
       className={`z-50 w-72 border border-line bg-surface text-ink p-2 ${className}`}
     >
       {MORE_LINKS.map((link) => (
