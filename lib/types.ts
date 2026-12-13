@@ -182,6 +182,8 @@ export interface PersonRoleSummary {
   org_name: string;
   role: string | null;
   is_seat: boolean;
+  /** True when a seat or commission membership is appointed in the data. */
+  appointed?: boolean;
 }
 
 export interface Person {

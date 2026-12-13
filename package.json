@@ -19,7 +19,10 @@
     "test:cluster-cause": "node --experimental-strip-types --test scripts/test-cluster-cause.ts",
     "test:people-org-edge-filter": "node --experimental-strip-types --test scripts/test-people-org-edge-filter.ts",
     "test:graph-edge-emphasis": "node --experimental-strip-types --test scripts/test-graph-edge-emphasis.ts",
-    "test:election": "node --experimental-strip-types --test scripts/test-election.ts"
+    "test:election": "node --experimental-strip-types --test scripts/test-election.ts",
+    "test:tenure": "node --experimental-strip-types --test scripts/test-tenure.ts",
+    "test:appointment": "node --experimental-strip-types --test scripts/test-appointment.ts",
+    "test:collect-pages": "node --experimental-strip-types --test scripts/test-collect-pages.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^3.0.64",

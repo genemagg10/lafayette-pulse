@@ -1,5 +1,11 @@
 import type { OrgType, SeatType } from "@/lib/types";
 
+export {
+  formatTenureRange,
+  isCurrentTenure,
+  todayISO,
+} from "./tenure.ts";
+
 export type GraphNodeKind = "person" | "organization" | "seat";
 export type GraphEdgeKind = "membership" | "seat_holder" | "shared_board";
 export type InvolvementEntity = "person" | "org";
@@ -159,19 +165,6 @@ export const UUID_RE =
 
 export function isUuid(value: string): boolean {
   return UUID_RE.test(value);
-}
-
-export function todayISO(asOf: Date = new Date()): string {
-  return asOf.toISOString().slice(0, 10);
-}
-
-/** Null end_date means current; future end_date is still current. */
-export function isCurrentTenure(
-  endDate: string | null | undefined,
-  asOf: Date = new Date()
-): boolean {
-  if (!endDate) return true;
-  return endDate >= todayISO(asOf);
 }
 
 export function sanitizeIlike(raw: string): string {
@@ -538,15 +531,3 @@ export function assemblePeopleAffinity(
   };
 }
 
-/** Role tenure line for ego edge tooltips. Null end_date means present/current. */
-export function formatTenureRange(
-  startDate?: string | null,
-  endDate?: string | null
-): string {
-  const from = startDate ? startDate.slice(0, 10) : null;
-  const to = endDate ? endDate.slice(0, 10) : null;
-  if (!from && !to) return "Current";
-  if (!from) return `until ${to}`;
-  if (!to) return `${from} – present`;
-  return `${from} – ${to}`;
-}

@@ -31,7 +31,7 @@ export async function GET(request: NextRequest) {
     const orgType = request.nextUrl.searchParams.get("org_type")?.trim();
     const sort =
       request.nextUrl.searchParams.get("sort") === "name" ? "name" : "footprint";
-    const limit = parseLimit(request, 50, 100);
+    const limit = parseLimit(request, 50, 300);
     const offset = parseOffset(request);
 
     let query = supabase.from("organizations").select("*", { count: "exact" });

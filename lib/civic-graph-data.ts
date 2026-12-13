@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { membershipIsAppointed, seatIsAppointed } from "./appointment.ts";
 import type { OrgType, SeatType } from "@/lib/types";
 import {
   INVOLVEMENT_METRICS,
@@ -140,8 +141,22 @@ function indexById<T extends { id: string }>(rows: T[]): Map<string, T> {
   return new Map(rows.map((row) => [row.id, row]));
 }
 
-function tenureOk(endDate: string | null, currentOnly: boolean): boolean {
-  return !currentOnly || isCurrentTenure(endDate);
+function tenureOk(
+  row: { start_date?: string | null; end_date: string | null },
+  currentOnly: boolean
+): boolean {
+  if (!currentOnly) return true;
+  return isCurrentTenure(row.end_date, new Date(), row.start_date ?? null);
+}
+
+function appointedOrganizationIds(snapshot: GraphSnapshot): Set<string> {
+  const ids = new Set<string>();
+  for (const seat of snapshot.seats) {
+    if (seatIsAppointed(seat.seat_type) && seat.organization_id) {
+      ids.add(seat.organization_id);
+    }
+  }
+  return ids;
 }
 
 function collectBoardsByPerson(
@@ -156,11 +171,11 @@ function collectBoardsByPerson(
     boardsByPerson.set(id, set);
   };
   for (const membership of snapshot.memberships) {
-    if (!tenureOk(membership.end_date, currentOnly)) continue;
+    if (!tenureOk(membership, currentOnly)) continue;
     add(membership.person_id, membership.organization_id);
   }
   for (const holder of snapshot.seatHolders) {
-    if (!tenureOk(holder.end_date, currentOnly)) continue;
+    if (!tenureOk(holder, currentOnly)) continue;
     const orgId = seatsById.get(holder.seat_id)?.organization_id;
     if (orgId) add(holder.person_id, orgId);
   }
@@ -235,7 +250,7 @@ export function buildEgoGraph(
 
   for (const membership of snapshot.memberships) {
     if (membership.person_id !== center.id) continue;
-    if (!tenureOk(membership.end_date, currentOnly)) continue;
+    if (!tenureOk(membership, currentOnly)) continue;
     addOrg(membership.organization_id);
     if (!orgsById.has(membership.organization_id)) continue;
     edges.push({
@@ -252,7 +267,7 @@ export function buildEgoGraph(
 
   for (const holder of snapshot.seatHolders) {
     if (holder.person_id !== center.id) continue;
-    if (!tenureOk(holder.end_date, currentOnly)) continue;
+    if (!tenureOk(holder, currentOnly)) continue;
     const seat = seatsById.get(holder.seat_id);
     if (!seat) continue;
     addNode({
@@ -315,12 +330,12 @@ export function buildEgoGraph(
     for (const membership of snapshot.memberships) {
       if (membership.person_id === center.id) continue;
       if (!hop1OrgIds.has(membership.organization_id)) continue;
-      if (!tenureOk(membership.end_date, currentOnly)) continue;
+      if (!tenureOk(membership, currentOnly)) continue;
       addSharedOrg(membership.person_id, membership.organization_id);
     }
     for (const holder of snapshot.seatHolders) {
       if (holder.person_id === center.id) continue;
-      if (!tenureOk(holder.end_date, currentOnly)) continue;
+      if (!tenureOk(holder, currentOnly)) continue;
       const seat = seatsById.get(holder.seat_id);
       if (!seat?.organization_id || !hop1OrgIds.has(seat.organization_id)) {
         continue;
@@ -389,7 +404,7 @@ export function buildEgoGraph(
     for (const membership of snapshot.memberships) {
       if (!alterSet.has(membership.person_id)) continue;
       if (!hop1OrgIds.has(membership.organization_id)) continue;
-      if (!tenureOk(membership.end_date, currentOnly)) continue;
+      if (!tenureOk(membership, currentOnly)) continue;
       if (!orgsById.has(membership.organization_id)) continue;
       edges.push({
         source: membership.person_id,
@@ -405,7 +420,7 @@ export function buildEgoGraph(
 
     for (const holder of snapshot.seatHolders) {
       if (!alterSet.has(holder.person_id)) continue;
-      if (!tenureOk(holder.end_date, currentOnly)) continue;
+      if (!tenureOk(holder, currentOnly)) continue;
       const seat = seatsById.get(holder.seat_id);
       if (!seat) continue;
       const orgId = seat.organization_id;
@@ -482,7 +497,7 @@ export function buildInvolvement(
   const holdersByOrg = new Map<string, SeatHolderRow[]>();
 
   for (const membership of snapshot.memberships) {
-    if (!tenureOk(membership.end_date, currentOnly)) continue;
+    if (!tenureOk(membership, currentOnly)) continue;
     const personList = membershipsByPerson.get(membership.person_id) ?? [];
     personList.push(membership);
     membershipsByPerson.set(membership.person_id, personList);
@@ -492,7 +507,7 @@ export function buildInvolvement(
   }
 
   for (const holder of snapshot.seatHolders) {
-    if (!tenureOk(holder.end_date, currentOnly)) continue;
+    if (!tenureOk(holder, currentOnly)) continue;
     const personList = holdersByPerson.get(holder.person_id) ?? [];
     personList.push(holder);
     holdersByPerson.set(holder.person_id, personList);
@@ -600,7 +615,7 @@ export function buildOrgAffinity(
   const membersByOrg = new Map<string, Set<string>>();
 
   for (const membership of snapshot.memberships) {
-    if (!tenureOk(membership.end_date, currentOnly)) continue;
+    if (!tenureOk(membership, currentOnly)) continue;
     const set = membersByOrg.get(membership.organization_id) ?? new Set();
     set.add(membership.person_id);
     membersByOrg.set(membership.organization_id, set);
@@ -710,7 +725,7 @@ export function buildPeopleAffinity(
   if (hasSeat) {
     const seatsById = indexById(snapshot.seats);
     for (const holder of snapshot.seatHolders) {
-      if (!tenureOk(holder.end_date, currentOnly)) continue;
+      if (!tenureOk(holder, currentOnly)) continue;
       if (seatsById.has(holder.seat_id)) seatedIds.add(holder.person_id);
     }
   }
@@ -797,12 +812,12 @@ export function orgFootprintScores(
     scores.set(orgId, row);
   };
   for (const membership of snapshot.memberships) {
-    if (!tenureOk(membership.end_date, currentOnly)) continue;
+    if (!tenureOk(membership, currentOnly)) continue;
     bump(membership.organization_id, "members");
   }
   const seatsById = indexById(snapshot.seats);
   for (const holder of snapshot.seatHolders) {
-    if (!tenureOk(holder.end_date, currentOnly)) continue;
+    if (!tenureOk(holder, currentOnly)) continue;
     const orgId = seatsById.get(holder.seat_id)?.organization_id;
     if (orgId) bump(orgId, "seats");
   }
@@ -820,7 +835,7 @@ export function currentMemberCounts(
 ): Map<string, number> {
   const counts = new Map<string, Set<string>>();
   for (const membership of snapshot.memberships) {
-    if (!tenureOk(membership.end_date, currentOnly)) continue;
+    if (!tenureOk(membership, currentOnly)) continue;
     const set = counts.get(membership.organization_id) ?? new Set();
     set.add(membership.person_id);
     counts.set(membership.organization_id, set);
@@ -837,18 +852,29 @@ export function personRoleSummary(
   {
     membership_count: number;
     seat_count: number;
-    current_roles: { org_name: string; role: string | null; is_seat: boolean }[];
+    current_roles: {
+      org_name: string;
+      role: string | null;
+      is_seat: boolean;
+      appointed: boolean;
+    }[];
   }
 > {
   const idSet = new Set(personIds);
   const orgsById = indexById(snapshot.organizations);
   const seatsById = indexById(snapshot.seats);
+  const appointedOrgs = appointedOrganizationIds(snapshot);
   const summary = new Map<
     string,
     {
       membership_count: number;
       seat_count: number;
-      current_roles: { org_name: string; role: string | null; is_seat: boolean }[];
+      current_roles: {
+      org_name: string;
+      role: string | null;
+      is_seat: boolean;
+      appointed: boolean;
+    }[];
     }
   >();
 
@@ -858,7 +884,7 @@ export function personRoleSummary(
 
   for (const membership of snapshot.memberships) {
     if (!idSet.has(membership.person_id)) continue;
-    if (!tenureOk(membership.end_date, currentOnly)) continue;
+    if (!tenureOk(membership, currentOnly)) continue;
     const row = summary.get(membership.person_id);
     if (!row) continue;
     row.membership_count += 1;
@@ -868,13 +894,17 @@ export function personRoleSummary(
         org_name: orgName,
         role: membership.role,
         is_seat: false,
+        appointed: membershipIsAppointed(
+          membership.role,
+          appointedOrgs.has(membership.organization_id)
+        ),
       });
     }
   }
 
   for (const holder of snapshot.seatHolders) {
     if (!idSet.has(holder.person_id)) continue;
-    if (!tenureOk(holder.end_date, currentOnly)) continue;
+    if (!tenureOk(holder, currentOnly)) continue;
     const row = summary.get(holder.person_id);
     if (!row) continue;
     row.seat_count += 1;
@@ -886,6 +916,7 @@ export function personRoleSummary(
       org_name: orgName ?? "Seat",
       role: seat?.title ?? "Seat",
       is_seat: true,
+      appointed: seatIsAppointed(seat?.seat_type),
     });
   }
 

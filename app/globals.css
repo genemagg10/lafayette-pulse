@@ -106,6 +106,33 @@ body {
   height: 108px;
 }
 
+.ridge-spark {
+  position: absolute;
+  z-index: 2;
+  left: 1.25rem;
+  top: 46%;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--gold);
+  pointer-events: none;
+  opacity: 0;
+  animation: ridge-spark 2.2s linear forwards;
+}
+
+@keyframes ridge-spark {
+  0% { opacity: 0; transform: translate3d(0, 8px, 0); }
+  18% { opacity: 0.9; transform: translate3d(24px, 0, 0); }
+  100% { opacity: 0; transform: translate3d(128px, -20px, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ridge-spark {
+    animation: none;
+    opacity: 0;
+  }
+}
+
 .pulse-home-ridge__sil {
   position: absolute;
   /* Crest is at art x=416. Add the title-row padding so the summit

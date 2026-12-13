@@ -101,10 +101,10 @@ export default function ProjectMap({
   useEffect(() => {
     let cancelled = false;
     Promise.all([
-      fetch("/api/events?limit=100&upcoming=true")
+      fetch("/api/events?upcoming=true")
         .then((res) => res.json())
         .catch(() => []),
-      fetch("/api/organizations?limit=100")
+      fetch("/api/organizations?limit=300")
         .then((res) => res.json())
         .catch(() => ({ items: [] })),
     ]).then(([eventData, orgData]) => {

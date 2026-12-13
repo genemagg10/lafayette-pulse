@@ -7,6 +7,7 @@ import FocusPanes, { type MobileStep } from "./FocusPanes";
 import GraphLegend, { GraphLabelToggle } from "./graph/GraphLegend";
 import OnTheRecord, { type OnTheRecordItem } from "./OnTheRecord";
 import PersonAvatar from "./PersonAvatar";
+import TenureMarks from "./TenureMarks";
 import {
   DetailLink,
   DetailSection,
@@ -255,7 +256,11 @@ export default function CandidatesExplorer({
                     {row.organization_name}
                   </DetailLink>
                   {row.role ? ` · ${row.role}` : ""}
-                  {row.is_current ? "" : " (past)"}
+                  <TenureMarks
+                    appointed={row.appointed}
+                    tenure={row.tenure}
+                    isCurrent={row.is_current}
+                  />
                 </>
               )}
               empty={
