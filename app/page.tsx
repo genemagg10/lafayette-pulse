@@ -113,7 +113,7 @@ export default function Home() {
         )}
 
         <section aria-label="Counts" className="border-y border-line">
-          <div className="grid grid-cols-4 divide-x divide-line">
+          <div className="grid grid-cols-2 sm:grid-cols-4">
             {counts.map((item) => (
               <CountCell
                 key={item.label}
@@ -199,7 +199,10 @@ function CountCell({
   }[mark];
 
   return (
-    <Link href={href} className="min-w-0 px-2 sm:px-5 py-3.5 hover:bg-surface/60">
+    <Link
+      href={href}
+      className="min-w-0 px-3 sm:px-5 py-3.5 hover:bg-surface/60 border-line max-sm:[&:nth-child(odd)]:border-r max-sm:[&:nth-child(-n+2)]:border-b sm:[&:not(:last-child)]:border-r"
+    >
       <span className={`block w-8 h-[3px] mb-2 ${markClass}`} aria-hidden="true" />
       <p className="text-[10px] sm:text-[11px] font-body font-semibold uppercase tracking-wide sm:tracking-wider text-ink leading-tight">
         {label}

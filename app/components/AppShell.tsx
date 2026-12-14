@@ -45,7 +45,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       </a>
       {!isPulseHome && (
       <header className="hidden md:flex sticky top-0 z-40 h-chrome items-center bg-surface border-b border-line">
-        <div className="w-full px-4 flex items-center gap-6">
+        <div className="w-full px-4 flex items-center gap-3 lg:gap-6">
           <Brand />
           <nav className="flex items-center gap-1" aria-label="Primary">
             {PRIMARY_NAV.map((item) => (
@@ -208,7 +208,7 @@ function NavLink({
   return (
     <Link
       href={href}
-      className={`px-3 py-1.5 text-sm font-body transition-colors border-b-2 ${
+      className={`whitespace-nowrap px-2 lg:px-3 py-1.5 text-sm font-body transition-colors border-b-2 ${
         active
           ? "border-accent text-ink font-semibold"
           : "border-transparent text-ink-muted hover:text-ink"
@@ -292,7 +292,7 @@ function FreshnessChip({
   return (
     <Link
       href="/more"
-      className={`px-3 py-1 font-body text-xs border ${
+      className={`whitespace-nowrap px-3 py-1 font-body text-xs border ${
         unavailable
           ? "bg-amber-50 text-forest-900 border-amber-300"
           : "bg-canvas text-forest-600 border-line"
