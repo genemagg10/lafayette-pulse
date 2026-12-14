@@ -47,6 +47,14 @@ export async function GET(request: NextRequest) {
     }
   }
 
+  const rawLimit = searchParams.get("limit");
+  if (rawLimit) {
+    const n = parseInt(rawLimit, 10);
+    if (!Number.isNaN(n) && n > 0) {
+      query = query.limit(Math.min(n, 24));
+    }
+  }
+
   const { data, error } = await query;
 
   if (error) {
