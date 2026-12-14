@@ -35,7 +35,9 @@ export default function CalendarWorkspace() {
     const el = shellRef.current;
     if (!el) return;
     const measure = () => {
-      setStackRail(view === "week" && weekRailStacks(el.clientWidth));
+      // Month and week both use seven columns. Below ~120px a column
+      // breaks titles mid-word, so the day list stacks under the grid.
+      setStackRail(weekRailStacks(el.clientWidth));
     };
     measure();
     const observer = new ResizeObserver(measure);
