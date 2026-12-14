@@ -7,14 +7,16 @@ import lafayetteMark from "../public/lafayette-emblem.png";
 import BackendBanner from "./components/BackendBanner";
 import BoardRedirect from "./components/BoardRedirect";
 import PulseHomeMap from "./components/PulseHomeMap";
+import RidgeSpark from "./components/RidgeSpark";
 import { useHealth } from "@/lib/use-health";
+import { STATUS_STYLES, type ProjectStatus } from "@/lib/categories";
 import {
   fetchCalendarItems,
   todayKeyPacific,
+  upcomingWindow,
   type CalendarItem,
 } from "@/lib/calendar-items";
 import CancelledBadge from "./components/CancelledBadge";
-import RidgeSpark from "./components/RidgeSpark";
 
 function countLabel(n: number | null | undefined, unavailable?: boolean): string {
   if (unavailable) return "—";
@@ -28,91 +30,258 @@ function meetingWhen(item: CalendarItem): string {
     month: "short",
     day: "numeric",
   });
-  if (item.timeLabel) {
-    return `${date} · ${item.timeLabel} PT`;
-  }
+  if (item.timeLabel) return `${date} · ${item.timeLabel} PT`;
   return date;
+}
+
+interface HomeProject {
+  id: number;
+  title: string;
+  status: ProjectStatus;
+  location_name: string | null;
 }
 
 export default function Home() {
   const { health, freshness, backendDown } = useHealth();
-  const [upcoming, setUpcoming] = useState<CalendarItem[]>([]);
-  const [upcomingError, setUpcomingError] = useState<string | null>(null);
+  const [week, setWeek] = useState<CalendarItem[]>([]);
+  const [weekError, setWeekError] = useState<string | null>(null);
+  const [weekLoading, setWeekLoading] = useState(true);
+  const [projects, setProjects] = useState<HomeProject[]>([]);
+  const [projectsError, setProjectsError] = useState(false);
+  const [projectsLoading, setProjectsLoading] = useState(true);
 
   useEffect(() => {
     const today = todayKeyPacific();
+    const { until } = upcomingWindow(today);
+    setWeekLoading(true);
     fetchCalendarItems({
       since: today,
+      until,
       upcoming: true,
-      limit: 8,
+      limit: 40,
       preferEvents: true,
     })
-      .then(setUpcoming)
+      .then((items) => {
+        setWeek(items.filter((item) => item.dayKey < until));
+        setWeekError(null);
+      })
       .catch((err) => {
-        setUpcoming([]);
-        setUpcomingError(err instanceof Error ? err.message : "Unavailable");
+        setWeek([]);
+        setWeekError(err instanceof Error ? err.message : "Unavailable");
+      })
+      .finally(() => setWeekLoading(false));
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/projects?status=in_progress&limit=3")
+      .then(async (res) => {
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !Array.isArray(data)) throw new Error("unavailable");
+        return data as HomeProject[];
+      })
+      .then((rows) => {
+        if (!cancelled) {
+          setProjects(rows.slice(0, 3));
+          setProjectsError(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setProjects([]);
+          setProjectsError(true);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setProjectsLoading(false);
       });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const unavailable = freshness.unavailable;
-  const people = health?.counts.people ?? null;
-  const orgs = health?.counts.organizations ?? null;
-  const candidates = health?.counts.candidacies ?? null;
-  const measures = health?.counts.measures ?? null;
-
   const counts = [
-    { label: "People", value: people, href: "/who?tab=people", mark: "oak" },
-    { label: "Organizations", value: orgs, href: "/who?tab=orgs", mark: "gold" },
-    { label: "Measures", value: measures, href: "/who?tab=measures", mark: "ink" },
-    { label: "Candidates", value: candidates, href: "/who?tab=candidates", mark: "ridge" },
+    { label: "People", value: health?.counts.people ?? null, href: "/who?tab=people", mark: "oak" },
+    { label: "Organizations", value: health?.counts.organizations ?? null, href: "/who?tab=orgs", mark: "gold" },
+    { label: "Measures", value: health?.counts.measures ?? null, href: "/who?tab=measures", mark: "ink" },
+    { label: "Candidates", value: health?.counts.candidacies ?? null, href: "/who?tab=candidates", mark: "ridge" },
   ] as const;
+
+  const next = week.find((item) => !item.cancelled) ?? week[0] ?? null;
+  const rest = week.filter((item) => item !== next).slice(0, 4);
+  const weekCount = week.filter((item) => !item.cancelled).length;
 
   return (
     <div className="bg-canvas min-h-dvh">
       <BoardRedirect />
 
-      <header className="pulse-home-ridge">
-        <div className="pulse-home-ridge__scene" aria-hidden="true">
-          <div className="pulse-home-ridge__align max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <img
-              src="/pulse-ridge.svg?v=lock-2"
-              alt=""
-              width={2600}
-              height={108}
-              className="pulse-home-ridge__sil"
-            />
-            <RidgeSpark />
-          </div>
+      <header className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-6 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <Image
+            src={lafayetteMark}
+            alt=""
+            priority
+            height={28}
+            width={32}
+            className="flex-shrink-0"
+          />
+          <h1 className="font-heading text-xl sm:text-2xl font-bold text-ink tracking-tight whitespace-nowrap">
+            Lafayette Pulse
+          </h1>
         </div>
-        <div className="pulse-home-ridge__wash" aria-hidden="true" />
-        <div className="relative z-10 h-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <Image
-              src={lafayetteMark}
-              alt=""
-              priority
-              height={28}
-              width={32}
-              className="flex-shrink-0"
-            />
-            <h1 className="font-heading text-xl sm:text-2xl lg:text-3xl font-bold text-ink tracking-tight whitespace-nowrap">
-              Lafayette Pulse
-            </h1>
-          </div>
-          <p className="flex-shrink min-w-0 text-[11px] sm:text-sm font-body text-ink-muted text-right leading-snug">
-            {freshness.label}
-          </p>
-        </div>
+        <p className="flex-shrink min-w-0 text-[11px] sm:text-sm font-body text-ink-muted text-right leading-snug">
+          {freshness.label}
+        </p>
       </header>
+
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5">
+        <p className="font-heading text-[1.65rem] sm:text-4xl font-bold text-ink tracking-tight leading-tight max-w-xl">
+          What&apos;s happening in Lafayette.
+        </p>
+        <p className="mt-2 max-w-xl text-sm sm:text-base font-body text-ink-muted">
+          Meetings, projects, and who&apos;s who, from the public record.
+        </p>
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <Link
+            href="/calendar"
+            className="inline-flex items-center px-4 py-2 bg-ink text-canvas text-sm font-body"
+          >
+            See this week
+          </Link>
+          <Link
+            href="/map"
+            className="inline-flex items-center px-4 py-2 border border-line text-sm font-body text-ink hover:bg-surface"
+          >
+            Open the map
+          </Link>
+        </div>
+      </div>
+
+      <figure className="diablo-band">
+        <img
+          src="/diablo-skyline.svg"
+          alt="Mount Diablo from downtown Lafayette: North Peak on the left, the higher main summit on the right, drawn from USGS elevation."
+          width={1440}
+          height={480}
+          className="diablo-band__svg"
+        />
+        <RidgeSpark />
+      </figure>
 
       <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pb-10">
         {backendDown && (
-          <div className="mb-4">
+          <div className="mt-4">
             <BackendBanner />
           </div>
         )}
 
-        <section aria-label="Counts" className="border-y border-line">
+        <section aria-label="This week" className="mt-6 grid gap-8 lg:grid-cols-3 lg:gap-10">
+          <article>
+            <h2 className="font-heading font-bold text-ink text-lg">Next meeting</h2>
+            {weekLoading ? (
+              <div className="mt-3 h-16 bg-surface-muted animate-pulse" />
+            ) : weekError ? (
+              <p className="mt-3 text-sm font-body text-ink-muted">
+                Meetings are temporarily unavailable.
+              </p>
+            ) : !next ? (
+              <p className="mt-3 text-sm font-body text-ink-muted">
+                No meetings in the next seven days.
+              </p>
+            ) : (
+              <Link href="/calendar" className="mt-3 block group">
+                <p className="text-xs font-body text-ink-muted flex flex-wrap items-center gap-2">
+                  <span className={next.cancelled ? "line-through" : undefined}>
+                    {meetingWhen(next)}
+                  </span>
+                  {next.cancelled ? <CancelledBadge /> : null}
+                </p>
+                <p className="font-heading text-xl font-semibold text-ink mt-1 group-hover:underline">
+                  {next.title}
+                </p>
+                {next.body ? (
+                  <p className="mt-1 text-sm font-body text-ink-muted">{next.body}</p>
+                ) : null}
+              </Link>
+            )}
+          </article>
+
+          <article>
+            <h2 className="font-heading font-bold text-ink text-lg">
+              {weekLoading || weekError
+                ? "This week"
+                : weekCount === 1
+                  ? "1 meeting this week"
+                  : `${weekCount} meetings this week`}
+            </h2>
+            {weekLoading ? (
+              <div className="mt-3 h-16 bg-surface-muted animate-pulse" />
+            ) : weekError ? (
+              <p className="mt-3 text-sm font-body text-ink-muted">
+                The week&apos;s list is temporarily unavailable.
+              </p>
+            ) : rest.length === 0 ? (
+              <p className="mt-3 text-sm font-body text-ink-muted">
+                {next ? "Nothing else scheduled in the next seven days." : "Nothing scheduled."}
+              </p>
+            ) : (
+              <ul className="mt-2 divide-y divide-line">
+                {rest.map((item) => (
+                  <li key={item.id}>
+                    <Link href="/calendar" className="block py-2.5">
+                      <p className="text-xs font-body text-ink-muted flex flex-wrap items-center gap-2">
+                        <span className={item.cancelled ? "line-through" : undefined}>
+                          {meetingWhen(item)}
+                        </span>
+                        {item.cancelled ? <CancelledBadge /> : null}
+                      </p>
+                      <p className={`font-heading font-semibold mt-0.5 ${item.cancelled ? "text-ink-muted" : "text-ink"}`}>
+                        {item.title}
+                      </p>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </article>
+
+          <article>
+            <h2 className="font-heading font-bold text-ink text-lg">In progress</h2>
+            {projectsLoading ? (
+              <div className="mt-3 h-16 bg-surface-muted animate-pulse" />
+            ) : projectsError ? (
+              <p className="mt-3 text-sm font-body text-ink-muted">
+                Projects are temporarily unavailable.
+              </p>
+            ) : projects.length === 0 ? (
+              <p className="mt-3 text-sm font-body text-ink-muted">
+                No projects are marked in progress.
+              </p>
+            ) : (
+              <ul className="mt-2 divide-y divide-line">
+                {projects.map((project) => (
+                  <li key={project.id}>
+                    <Link href={`/projects/${project.id}`} className="block py-2.5">
+                      <p className="text-[11px] font-body uppercase tracking-wide text-ink-muted">
+                        {STATUS_STYLES[project.status]?.label ?? project.status}
+                      </p>
+                      <p className="font-heading font-semibold text-ink mt-0.5">{project.title}</p>
+                      {project.location_name ? (
+                        <p className="text-xs font-body text-ink-muted mt-0.5">{project.location_name}</p>
+                      ) : null}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <Link href="/projects" className="inline-block mt-3 text-sm font-body text-accent underline">
+              Project archive
+            </Link>
+          </article>
+        </section>
+
+        <section aria-label="Counts" className="mt-8 border-y border-line">
           <div className="grid grid-cols-2 sm:grid-cols-4">
             {counts.map((item) => (
               <CountCell
@@ -126,54 +295,27 @@ export default function Home() {
           </div>
         </section>
 
-        <section className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start">
+        <nav aria-label="Sections" className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-sm font-body">
+          <Link href="/calendar" className="underline text-ink">Calendar</Link>
+          <Link href="/map" className="underline text-ink">Map</Link>
+          <Link href="/projects" className="underline text-ink">Projects</Link>
+          <Link href="/who?tab=people" className="underline text-ink">People</Link>
+          <Link href="/who?tab=orgs" className="underline text-ink">Organizations</Link>
+        </nav>
+
+        <section className="mt-6" aria-label="Map">
           <Link
             href="/map"
             aria-label="Open map"
-            className="relative block h-[min(52vh,520px)] min-h-[300px] overflow-hidden rounded-md bg-canvas"
+            className="relative block h-[min(42vh,420px)] min-h-[220px] overflow-hidden bg-canvas"
           >
             <div className="absolute inset-0 pointer-events-none">
               <PulseHomeMap />
             </div>
-            <span className="absolute bottom-3 right-3 z-10 rounded-md bg-surface border border-line px-3 py-1.5 text-xs font-body text-ink">
+            <span className="absolute bottom-3 right-3 z-10 bg-surface border border-line px-3 py-1.5 text-xs font-body text-ink">
               Open map
             </span>
           </Link>
-
-          <aside className="lg:w-[300px]">
-            <h2 className="font-heading font-bold text-ink text-xl">Coming up</h2>
-            {upcomingError ? (
-              <p className="mt-3 text-sm font-body text-ink-muted">
-                Upcoming meetings are temporarily unavailable.
-              </p>
-            ) : upcoming.length === 0 ? (
-              <p className="mt-3 text-sm font-body text-ink-muted">
-                No upcoming meetings in the current feed.
-              </p>
-            ) : (
-              <ul className="mt-2 divide-y divide-line">
-                {upcoming.slice(0, 6).map((item) => (
-                  <li key={item.id}>
-                    <Link href="/calendar" className="block py-3 hover:bg-canvas">
-                      <p className="text-xs font-body text-ink-muted flex flex-wrap items-center gap-2">
-                        <span className={item.cancelled ? "line-through" : undefined}>
-                          {meetingWhen(item)}
-                        </span>
-                        {item.cancelled ? <CancelledBadge /> : null}
-                      </p>
-                      <p
-                        className={`font-heading font-semibold mt-0.5 ${
-                          item.cancelled ? "text-ink-muted" : "text-ink"
-                        }`}
-                      >
-                        {item.title}
-                      </p>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </aside>
         </section>
       </div>
     </div>

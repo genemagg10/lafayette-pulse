@@ -2,13 +2,13 @@
 
 import { useEffect, useState } from "react";
 
-const FIRST_DELAY_MS = 6000;
+const FIRST_DELAY_MS = 5000;
 const GAP_MS = 60000;
-const TRAVEL_MS = 2200;
+const TRAVEL_MS = 2800;
 
 /**
- * A single gold point crosses the home ridge, then waits.
- * Transform and opacity only. It does not accept pointer events.
+ * A gold point crosses the saddle from North Peak toward the main summit,
+ * then waits. Transform and opacity only. It does not accept pointer events.
  */
 export default function RidgeSpark() {
   const [alive, setAlive] = useState(false);
@@ -46,5 +46,9 @@ export default function RidgeSpark() {
   }, []);
 
   if (!alive) return null;
-  return <span className="ridge-spark" aria-hidden="true" />;
+  return (
+    <span className="diablo-spark-run" aria-hidden="true">
+      <span className="diablo-spark" />
+    </span>
+  );
 }

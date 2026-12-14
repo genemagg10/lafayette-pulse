@@ -88,89 +88,63 @@ body {
   --pulse-shell-offset: 0px;
 }
 
-.pulse-home-ridge {
+.diablo-band {
   position: relative;
-  height: 108px;
-  overflow: hidden;
-  background: #f7f6f2;
+  margin-top: 1.25rem;
+  background: #f7f4ee;
 }
 
-.pulse-home-ridge__scene {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-}
-
-.pulse-home-ridge__align {
-  position: relative;
-  height: 108px;
-}
-
-.ridge-spark {
-  position: absolute;
-  z-index: 2;
-  left: 1.25rem;
-  top: 46%;
-  width: 5px;
-  height: 5px;
-  border-radius: 999px;
-  background: var(--gold);
-  pointer-events: none;
-  opacity: 0;
-  animation: ridge-spark 2.2s linear forwards;
-}
-
-@keyframes ridge-spark {
-  0% { opacity: 0; transform: translate3d(0, 8px, 0); }
-  18% { opacity: 0.9; transform: translate3d(24px, 0, 0); }
-  100% { opacity: 0; transform: translate3d(128px, -20px, 0); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ridge-spark {
-    animation: none;
-    opacity: 0;
-  }
-}
-
-.pulse-home-ridge__sil {
-  position: absolute;
-  /* Crest is at art x=416. Add the title-row padding so the summit
-     lands in the triangle (absolute left is the padding edge). */
-  left: calc(-400px + 1rem);
-  top: 0;
-  height: 108px;
-  width: 2600px;
-  max-width: none;
+.diablo-band__svg {
   display: block;
-  /* Vector edge — avoid bitmap stairsteps */
+  width: 100%;
+  height: auto;
   shape-rendering: geometricPrecision;
 }
 
-@media (min-width: 640px) {
-  .pulse-home-ridge__sil {
-    left: calc(-400px + 1.5rem);
-  }
-}
-
-@media (min-width: 1024px) {
-  .pulse-home-ridge__sil {
-    left: calc(-400px + 2rem);
-  }
-}
-
-.pulse-home-ridge__wash {
+.diablo-spark-run {
   position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    to bottom,
-    rgb(247 246 242 / 0.7) 0%,
-    rgb(247 246 242 / 0.58) 46%,
-    rgb(247 246 242 / 0.48) 68%,
-    rgb(247 246 242 / 0.78) 90%,
-    #f7f6f2 100%
-  );
+  /* North Peak crest to the main summit, in the skyline viewBox. */
+  left: 36%;
+  top: 22%;
+  width: 8.5%;
+  height: 12%;
   pointer-events: none;
+  animation: diablo-spark 2.8s linear forwards;
+}
+
+.diablo-spark {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: #c4a35a;
+  pointer-events: none;
+}
+
+@keyframes diablo-spark {
+  0% { opacity: 0; transform: translate3d(0, 100%, 0); }
+  16% { opacity: 0.95; transform: translate3d(18%, 78%, 0); }
+  100% { opacity: 0; transform: translate3d(100%, 0, 0); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .diablo-band__svg {
+    animation: diablo-in 0.9s ease both;
+  }
+}
+
+@keyframes diablo-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .diablo-spark-run {
+    animation: none;
+    opacity: 0;
+  }
 }
 
 /* Leaflet CSS overrides for our theme */
